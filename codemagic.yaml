@@ -22,9 +22,11 @@ workflows:
             --assets-dest ios/bundle
       - name: Patch Info.plist and SceneDelegate
         script: |
-          # Находим реальный Info.plist приложения (исключая Pods и Tests)
           PLIST=$(find ios -maxdepth 3 -name "Info.plist" ! -path "*/Pods/*" ! -path "*Tests*" | head -n 1)
           echo "Patching Info.plist at: $PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 4" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Delete :UIDesignRequiresCompatibility" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :UIDesignRequiresCompatibility bool true" "$PLIST"
           /usr/libexec/PlistBuddy -c "Delete :UIApplicationSceneManifest" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest dict" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes bool false" "$PLIST"
@@ -34,7 +36,6 @@ workflows:
           /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneConfigurationName string Default Configuration" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName string SceneDelegate" "$PLIST"
 
-          # Находим AppDelegate.m или AppDelegate.mm и добавляем SceneDelegate с переносом rootViewController
           APP_DELEGATE=$(find ios -maxdepth 3 \( -name "AppDelegate.m" -o -name "AppDelegate.mm" \) ! -path "*/Pods/*" | head -n 1)
           echo "Patching AppDelegate at: $APP_DELEGATE"
           if ! grep -q "implementation SceneDelegate" "$APP_DELEGATE"; then
@@ -90,9 +91,8 @@ workflows:
         script: |
           mkdir -p Payload
           APP_PATH=$(find ios/build/Build/Products/Release-iphoneos -name "*.app" | head -n 1)
-          # Проверяем прямо в логе сборки, записался ли манифест в итоговый Info.plist внутри .app
           /usr/libexec/PlistBuddy -c "Print :UIApplicationSceneManifest" "$APP_PATH/Info.plist"
           cp -r "$APP_PATH" Payload/
-          zip -qry XStreaming-unsigned.ipa Payload
+          zip -qry XStreaming-v2.ipa Payload
     artifacts:
-      - XStreaming-unsigned.ipa
+      - XStreaming-v2.ipa
