@@ -20,6 +20,13 @@ workflows:
             --dev false \
             --bundle-output ios/bundle/main.jsbundle \
             --assets-dest ios/bundle
+      - name: Enable UIScene in Info.plist
+        script: |
+          PLIST="ios/XStreaming/Info.plist"
+          /usr/libexec/PlistBuddy -c "Delete :UIApplicationSceneManifest" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest dict" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes bool false" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UISceneConfigurations dict" "$PLIST"
       - name: Install CocoaPods
         script: |
           cd ios
