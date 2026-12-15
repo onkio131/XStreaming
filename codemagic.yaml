@@ -20,13 +20,40 @@ workflows:
             --dev false \
             --bundle-output ios/bundle/main.jsbundle \
             --assets-dest ios/bundle
-      - name: Enable UIScene in Info.plist
+      - name: Enable UIScene and SceneDelegate
         script: |
           PLIST="ios/XStreaming/Info.plist"
           /usr/libexec/PlistBuddy -c "Delete :UIApplicationSceneManifest" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest dict" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes bool false" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UISceneConfigurations dict" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication array" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0 dict" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneConfigurationName string Default Configuration" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName string SceneDelegate" "$PLIST"
+
+          APP_DELEGATE=$(find ios/XStreaming -maxdepth 2 \( -name "AppDelegate.m" -o -name "AppDelegate.mm" \) | head -n 1)
+          if ! grep -q "implementation SceneDelegate" "$APP_DELEGATE"; then
+            cat << 'EOF' >> "$APP_DELEGATE"
+
+          @interface SceneDelegate : UIResponder <UIWindowSceneDelegate>
+          @property (strong, nonatomic) UIWindow *window;
+          @end
+
+          @implementation SceneDelegate
+          - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)connectionOptions {
+            if (![scene isKindOfClass:[UIWindowScene class]]) return;
+            UIWindowScene *windowScene = (UIWindowScene *)scene;
+            id<UIApplicationDelegate> appDelegate = [UIApplication sharedApplication].delegate;
+            if ([appDelegate respondsToSelector:@selector(window)] && appDelegate.window) {
+              self.window = appDelegate.window;
+              self.window.windowScene = windowScene;
+              [self.window makeKeyAndVisible];
+            }
+          }
+          @end
+          EOF
+          fi
       - name: Install CocoaPods
         script: |
           cd ios
