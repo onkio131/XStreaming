@@ -11,6 +11,15 @@ workflows:
       - name: Install JS dependencies
         script: |
           yarn install --ignore-engines || npm install --legacy-peer-deps
+      - name: Bundle JS for iOS
+        script: |
+          mkdir -p ios/bundle
+          npx react-native bundle \
+            --entry-file index.js \
+            --platform ios \
+            --dev false \
+            --bundle-output ios/bundle/main.jsbundle \
+            --assets-dest ios/bundle
       - name: Install CocoaPods
         script: |
           cd ios
