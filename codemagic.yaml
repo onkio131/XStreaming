@@ -20,9 +20,11 @@ workflows:
             --dev false \
             --bundle-output ios/bundle/main.jsbundle \
             --assets-dest ios/bundle
-      - name: Enable UIScene and SceneDelegate
+      - name: Patch Info.plist and SceneDelegate
         script: |
-          PLIST="ios/XStreaming/Info.plist"
+          # Находим реальный Info.plist приложения (исключая Pods и Tests)
+          PLIST=$(find ios -maxdepth 3 -name "Info.plist" ! -path "*/Pods/*" ! -path "*Tests*" | head -n 1)
+          echo "Patching Info.plist at: $PLIST"
           /usr/libexec/PlistBuddy -c "Delete :UIApplicationSceneManifest" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest dict" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes bool false" "$PLIST"
@@ -32,7 +34,9 @@ workflows:
           /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneConfigurationName string Default Configuration" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName string SceneDelegate" "$PLIST"
 
-          APP_DELEGATE=$(find ios/XStreaming -maxdepth 2 \( -name "AppDelegate.m" -o -name "AppDelegate.mm" \) | head -n 1)
+          # Находим AppDelegate.m или AppDelegate.mm и добавляем SceneDelegate с переносом rootViewController
+          APP_DELEGATE=$(find ios -maxdepth 3 \( -name "AppDelegate.m" -o -name "AppDelegate.mm" \) ! -path "*/Pods/*" | head -n 1)
+          echo "Patching AppDelegate at: $APP_DELEGATE"
           if ! grep -q "implementation SceneDelegate" "$APP_DELEGATE"; then
             cat << 'EOF' >> "$APP_DELEGATE"
 
@@ -45,11 +49,17 @@ workflows:
             if (![scene isKindOfClass:[UIWindowScene class]]) return;
             UIWindowScene *windowScene = (UIWindowScene *)scene;
             id<UIApplicationDelegate> appDelegate = [UIApplication sharedApplication].delegate;
-            if ([appDelegate respondsToSelector:@selector(window)] && appDelegate.window) {
-              self.window = appDelegate.window;
-              self.window.windowScene = windowScene;
-              [self.window makeKeyAndVisible];
+            UIWindow *existingWindow = nil;
+            if ([appDelegate respondsToSelector:@selector(window)]) {
+              existingWindow = appDelegate.window;
             }
+            if (existingWindow) {
+              self.window = existingWindow;
+              self.window.windowScene = windowScene;
+            } else {
+              self.window = [[UIWindow alloc] initWithWindowScene:windowScene];
+            }
+            [self.window makeKeyAndVisible];
           }
           @end
           EOF
@@ -80,6 +90,8 @@ workflows:
         script: |
           mkdir -p Payload
           APP_PATH=$(find ios/build/Build/Products/Release-iphoneos -name "*.app" | head -n 1)
+          # Проверяем прямо в логе сборки, записался ли манифест в итоговый Info.plist внутри .app
+          /usr/libexec/PlistBuddy -c "Print :UIApplicationSceneManifest" "$APP_PATH/Info.plist"
           cp -r "$APP_PATH" Payload/
           zip -qry XStreaming-unsigned.ipa Payload
     artifacts:
