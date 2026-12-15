@@ -1,0 +1,39 @@
+workflows:
+  ios-unsigned-ipa:
+    name: Build Unsigned iOS IPA
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      node: 18.20.4
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Install JS dependencies
+        script: |
+          yarn install --ignore-engines || npm install --legacy-peer-deps
+      - name: Install CocoaPods
+        script: |
+          cd ios
+          bundle install || true
+          bundle exec pod install || pod install
+      - name: Build Unsigned .app
+        script: |
+          cd ios
+          xcodebuild \
+            -workspace XStreaming.xcworkspace \
+            -scheme XStreaming \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            clean build
+      - name: Package IPA
+        script: |
+          mkdir -p Payload
+          APP_PATH=$(find ios/build/Build/Products/Release-iphoneos -name "*.app" | head -n 1)
+          cp -r "$APP_PATH" Payload/
+          zip -qry XStreaming-unsigned.ipa Payload
+    artifacts:
+      - XStreaming-unsigned.ipa
